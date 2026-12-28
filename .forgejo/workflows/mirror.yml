@@ -1,0 +1,41 @@
+name: Mirror to GitHub
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: mirror
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Tests
+        run: pip install --quiet pytest && python -m pytest -q
+
+      - name: Copy the new repositories
+        env:
+          FORGE_MIRROR_TOKEN: ${{ secrets.FORGE_MIRROR_TOKEN }}
+          GH_MIRROR_TOKEN: ${{ secrets.GH_MIRROR_TOKEN }}
+        run: python -u mirror.py
+
+  # An issue stays open here while it fails, and closes when it works again.
+  alert:
+    needs: [mirror]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: https://git.splent.io/splent-io/splent_ci_alert@v1
+        with:
+          needs: ${{ toJSON(needs) }}
